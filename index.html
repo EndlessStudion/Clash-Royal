@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>WAR ROYALE: RANKED UPDATE</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Roboto:wght@400;900&display=swap');
+        :root { --accent: #f1c40f; --bg: #2f3542; }
+        * { box-sizing: border-box; user-select: none; touch-action: manipulation; }
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Roboto', sans-serif; color: white; }
+        #game-container { position: relative; width: 100vw; height: 100vh; display: flex; justify-content: center; }
+        canvas { display: block; height: 100%; width: auto; aspect-ratio: 9/16; background: #222; image-rendering: pixelated; }
+
+        .screen { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; z-index: 100; background: #1e272e; overflow-y: auto; padding-bottom: 70px; }
+        .screen.active { display: flex; }
+
+        .arena-switcher { display: flex; align-items: center; gap: 15px; width: 90%; margin-top: 20px; }
+        .arena-view { flex-grow: 1; aspect-ratio: 16/10; border: 4px solid #fff; border-radius: 20px; overflow: hidden; position: relative; }
+        .arrow { font-size: 45px; cursor: pointer; color: var(--accent); font-weight: 900; }
+
+        .inv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 92%; margin-top: 15px; }
+        .inv-card { background: #34495e; border: 3px solid #555; border-radius: 12px; padding: 10px; text-align: center; position: relative; }
+        .inv-card.equipped { border-color: var(--accent); box-shadow: 0 0 10px var(--accent); }
+        .inv-card.locked { opacity: 0.2; filter: grayscale(1); }
+        .cost-tag { position: absolute; top: -5px; right: -5px; background: #d35400; color: white; padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 900; border: 1px solid #fff; }
+
+        .pass-list { width: 95%; margin-top: 20px; }
+        .pass-row { display: flex; align-items: center; gap: 10px; background: #2f3542; margin-bottom: 8px; padding: 15px; border-radius: 12px; border-left: 6px solid #444; }
+        .pass-row.ready { border-left-color: var(--accent); background: #3e4452; }
+        .claim-btn { background: #2ecc71; border: none; color: white; padding: 10px; border-radius: 8px; font-weight: 900; cursor: pointer; }
+
+        .bottom-shelf { position: absolute; bottom: 0; width: 100%; height: 130px; background: var(--bg); border-top: 4px solid #57606f; border-radius: 30px 30px 0 0; display: flex; justify-content: center; align-items: center; gap: 20px; }
+        .battle-btn { width: 100px; height: 100px; background: radial-gradient(circle, #2ecc71, #27ae60); border-radius: 50%; border: 5px solid #fff; cursor: pointer; display: flex; justify-content: center; align-items: center; color: white; font-family: 'Black Ops One'; font-size: 14px; text-align: center; }
+        .nav-btn { width: 60px; height: 60px; background: #57606f; border-radius: 50%; border: 3px solid #fff; display: flex; justify-content: center; align-items: center; font-size: 25px; cursor: pointer; }
+
+        .hud { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); width: 90%; z-index: 60; pointer-events: none; }
+        .e-bar { position: relative; height: 26px; background: #222; border-radius: 13px; border: 2px solid #444; overflow: hidden; }
+        .e-fill { height: 100%; background: linear-gradient(90deg, #8e44ad, #f1c40f); width: 0%; transition: 0.1s linear; }
+        .e-text { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; font-weight: 900; font-size: 15px; text-shadow: 1px 1px 2px #000; }
+        .deck { display: flex; justify-content: center; gap: 8px; margin-top: 10px; pointer-events: auto; }
+        .card-ui { width: 55px; height: 80px; background: #34495e; border-radius: 8px; border: 2px solid #555; position: relative; }
+        .card-ui.sel { transform: translateY(-15px); border-color: var(--accent); box-shadow: 0 0 15px var(--accent); }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="menu-screen" class="screen active">
+        <h1 style="font-family:'Black Ops One'; margin-top:30px;">WAR ROYALE</h1>
+        <div style="font-size:24px; color:var(--accent); font-weight:900;">🏆 <span class="t-val">0</span></div>
+        <div class="arena-switcher">
+            <div class="arrow" onclick="ui.changeArena(-1)">◀</div>
+            <div class="arena-view">
+                <div id="arena-preview-bg" style="width:100%; height:100%;"></div>
+                <div id="arena-label" style="position:absolute; bottom:0; width:100%; background:rgba(0,0,0,0.7); text-align:center; padding:8px; font-weight:900;"></div>
+            </div>
+            <div class="arrow" onclick="ui.changeArena(1)">▶</div>
+        </div>
+        <div class="bottom-shelf">
+            <div class="nav-btn" onclick="ui.showInv()">🎴</div>
+            <div class="battle-btn" onclick="game.start()">В БОЙ</div>
+            <div class="nav-btn" onclick="ui.showPass()">🎫</div>
+        </div>
+    </div>
+
+    <div id="inv-screen" class="screen">
+        <h2 style="font-family:'Black Ops One'; margin-top:30px;">АРСЕНАЛ</h2>
+        <div id="inv-grid" class="inv-grid"></div>
+        <button class="battle-btn" style="width:160px; height:50px; border-radius:12px; margin-top:30px;" onclick="ui.hideInv()">OK</button>
+    </div>
+
+    <div id="pass-screen" class="screen">
+        <div id="pass-header" style="width:100%; padding:20px; background:#2c3e50; display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; z-index:110; border-bottom:3px solid var(--accent);">
+            <div style="font-size:30px; cursor:pointer;" onclick="ui.hidePass()">←</div>
+            <div style="font-family:'Black Ops One';">BATTLE PASS</div>
+            <div style="color:var(--accent); font-weight:900;">🏆 <span class="t-val">0</span></div>
+        </div>
+        <div id="pass-list" class="pass-list"></div>
+    </div>
+
+    <div id="battle-ui" style="position:absolute; inset:0; pointer-events:none; display:none;">
+        <div class="hud">
+            <div class="e-bar">
+                <div id="energy-fill" class="e-fill"></div>
+                <div class="e-text"><span id="e-num">0</span> / 10</div>
+            </div>
+            <div id="deck-ui" class="deck"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+const ALL_CARDS = [
+    { id: 0, name: 'Пехота', cost: 2, count: 3, hp: 130, dmg: 25, range: 120, speed: 1.6, icon: '🎖️', req: 0 },
+    { id: 1, name: 'Танк', cost: 5, count: 1, hp: 1600, dmg: 160, range: 70, speed: 0.6, icon: '🛡️', req: 0 },
+    { id: 2, name: 'Ниндзя', cost: 4, count: 1, hp: 550, dmg: 150, range: 50, speed: 3.0, icon: '🥷', req: 0 },
+    { id: 3, name: 'Маг', cost: 5, count: 1, hp: 420, dmg: 400, range: 280, speed: 1.0, icon: '🧙', req: 0 },
+    { id: 4, name: 'Снайпер', cost: 4, count: 1, hp: 300, dmg: 240, range: 400, speed: 1.1, icon: '🔫', req: 0 },
+    { id: 5, name: 'Робот', cost: 3, count: 2, hp: 450, dmg: 65, range: 150, speed: 1.4, icon: '🤖', req: 0 },
+    { id: 6, name: 'Дрон', cost: 6, count: 1, hp: 100, dmg: 450, range: 40, speed: 3.2, icon: '💥', req: 0 },
+    { id: 7, name: 'Доктор', cost: 3, count: 1, hp: 400, dmg: -45, range: 180, speed: 1.5, icon: '👨‍⚕️', req: 0 },
+    { id: 9, name: 'Йети', cost: 6, count: 1, hp: 2200, dmg: 120, range: 60, speed: 0.7, icon: '❄️', req: 15 },
+    { id: 10, name: 'Лед. Маг', cost: 4, count: 1, hp: 450, dmg: 200, range: 250, speed: 1.2, icon: '🧊', req: 15 },
+    { id: 11, name: 'Дракон', cost: 7, count: 1, hp: 1800, dmg: 350, range: 150, speed: 1.8, icon: '🐲', req: 30 },
+    { id: 12, name: 'Голем', cost: 8, count: 1, hp: 3500, dmg: 100, range: 50, speed: 0.4, icon: '🌋', req: 30 },
+    { id: 13, name: 'Рыцарь', cost: 3, count: 1, hp: 900, dmg: 140, range: 60, speed: 1.5, icon: '🔥', req: 30 },
+    { id: 8, name: 'Бомбардир', cost: 10, count: 7, dmg: 500, icon: '🚀', reqLvl: 30 }
+];
+
+const ARENAS = [
+    { name: "ЛЕСНОЙ ЛАГЕРЬ", color: "#3d5a35", trophies: 0 },
+    { name: "ЛЕДЯНОЙ ПИК", color: "#2980b9", trophies: 15 },
+    { name: "ВУЛКАН", color: "#c0392b", trophies: 30 }
+];
+
+let trophies = parseInt(localStorage.getItem('trophies')) || 0;
+let unlockedIds = JSON.parse(localStorage.getItem('unlockedCards')) || [0,1,2,3,4,5,6,7];
+let claimedLevels = JSON.parse(localStorage.getItem('claimedLevels')) || [];
+let playerDeck = [0,1,2,3];
+let currentArenaView = 0;
+
+const ui = {
+    init() {
+        ALL_CARDS.forEach(c => {
+            if(c.req !== undefined && trophies >= c.req && !unlockedIds.includes(c.id)) {
+                unlockedIds.push(c.id);
+                localStorage.setItem('unlockedCards', JSON.stringify(unlockedIds));
+            }
+        });
+        document.querySelectorAll('.t-val').forEach(el => el.innerText = trophies);
+        this.updateArenaUI();
+    },
+    updateArenaUI() {
+        const a = ARENAS[currentArenaView];
+        document.getElementById('arena-preview-bg').style.background = a.color;
+        let bonus = a.trophies === 15 ? "<br><span style='color:cyan'>+2 КАРТЫ: ❄️🧊</span>" : (a.trophies === 30 ? "<br><span style='color:orange'>+3 КАРТЫ: 🐲🌋🔥</span>" : "");
+        document.getElementById('arena-label').innerHTML = a.name + (trophies < a.trophies ? ` (🔒 ${a.trophies})` : " (ДОСТУПНО)") + bonus;
+    },
+    changeArena(dir) {
+        currentArenaView = (currentArenaView + dir + ARENAS.length) % ARENAS.length;
+        this.updateArenaUI();
+    },
+    showInv() { document.getElementById('inv-screen').classList.add('active'); this.renderInv(); },
+    hideInv() { document.getElementById('inv-screen').classList.remove('active'); },
+    renderInv() {
+        const grid = document.getElementById('inv-grid'); grid.innerHTML = '';
+        ALL_CARDS.forEach(c => {
+            const unlocked = unlockedIds.includes(c.id);
+            grid.innerHTML += `<div class="inv-card ${playerDeck.includes(c.id)?'equipped':''} ${!unlocked?'locked':''}" onclick="ui.toggle(${c.id})">
+                <div class="cost-tag">${c.cost}💧</div>
+                <div style="font-size:35px;">${c.icon}</div>
+                <div style="font-size:10px; font-weight:900;">${c.name}</div>
+            </div>`;
+        });
+    },
+    toggle(id) {
+        if(!unlockedIds.includes(id)) return;
+        if(playerDeck.includes(id)) { if(playerDeck.length > 1) playerDeck = playerDeck.filter(i => i !== id); }
+        else if(playerDeck.length < 6) playerDeck.push(id);
+        this.renderInv();
+    },
+    showPass() {
+        document.getElementById('pass-screen').classList.add('active');
+        const list = document.getElementById('pass-list'); list.innerHTML = '';
+        for(let i=1; i<=30; i++) {
+            const claimed = claimedLevels.includes(i);
+            const cardReward = ALL_CARDS.find(c => c.reqLvl === i);
+            list.innerHTML += `<div class="pass-row ${trophies >= i && !claimed ? 'ready' : ''}">
+                <div style="font-family:'Black Ops One'; width:35px; color:var(--accent);">${i}</div>
+                <div style="flex-grow:1; font-weight:900;">${cardReward ? 'КАРТА: '+cardReward.icon : '+1 КУБОК 🏆'}</div>
+                ${claimed ? '✅' : `<button class="claim-btn" ${trophies < i?'disabled':''} onclick="ui.claim(${i}, ${cardReward?cardReward.id:null})">ЗАБРАТЬ</button>`}
+            </div>`;
+        }
+    },
+    claim(lvl, cid) {
+        claimedLevels.push(lvl);
+        if(cid !== null) unlockedIds.push(cid); else trophies += 1;
+        localStorage.setItem('trophies', trophies);
+        localStorage.setItem('claimedLevels', JSON.stringify(claimedLevels));
+        localStorage.setItem('unlockedCards', JSON.stringify(unlockedIds));
+        this.init(); this.showPass();
+    },
+    hidePass() { document.getElementById('pass-screen').classList.remove('active'); }
+};
+
+class Entity {
+    constructor(team, x, y, stats, isUnit=false) {
+        Object.assign(this, stats); this.team=team; this.x=x; this.y=y; this.maxHp=this.hp;
+        this.radius=isUnit?18:40; this.timer=0; this.lane = x < 270 ? 140 : 400;
+        this.state = isUnit ? 'BRIDGE' : 'IDLE';
+    }
+    update(dt, b) {
+        if(this.timer > 0) this.timer -= dt;
+        let targets = b.entities.filter(e => e.team !== this.team);
+        let target = targets.sort((a,b) => Math.hypot(this.x-a.x, this.y-a.y) - Math.hypot(this.x-b.x, this.y-b.y))[0];
+        if(target && Math.hypot(this.x-target.x, this.y-target.y) < (this.range||100) + target.radius) {
+            if(this.timer <= 0) {
+                this.timer = this.hitSpeed || 1.2;
+                b.projectiles.push({x:this.x, y:this.y, target, dmg:this.dmg});
+            }
+        } else if(this.speed > 0) {
+            let ty = (this.team === 0) ? 0 : 960;
+            if(this.state === 'BRIDGE') { ty=480; if(Math.abs(this.y-480)<30) this.state='ATTACK'; }
+            else if(target) ty = target.y;
+            const dx=this.lane-this.x, dy=ty-this.y, d=Math.hypot(dx,dy);
+            this.x+=(dx/d)*this.speed; this.y+=(dy/d)*this.speed;
+        }
+    }
+}
+
+const game = {
+    init() { ui.init(); this.canvas=document.getElementById('gameCanvas'); this.ctx=this.canvas.getContext('2d'); this.res(); this.canvas.onmousedown=(e)=>this.inp(e); this.loop(0); },
+    res() { this.sc=window.innerHeight/960; this.canvas.width=540*this.sc; this.canvas.height=window.innerHeight; this.ctx.scale(this.sc,this.sc); },
+    start() {
+        if(trophies < ARENAS[currentArenaView].trophies) { alert("Эта арена заблокирована!"); return; }
+        this.activeArenaColor = ARENAS[currentArenaView].color;
+        this.battle = { entities:[], projectiles:[], visuals:[], energy:5, enemyEnergy:5, over:false };
+        const b = (t,x,y,s,icon) => this.battle.entities.push(new Entity(t,x,y,{subtype:s, hp:s=='king'?3500:1800, dmg:100, range:230, icon, speed:0}));
+        b(0,140,820,'tower','🏢'); b(0,400,820,'tower','🏢'); b(0,270,900,'king','🏰');
+        b(1,140,140,'tower','🏢'); b(1,400,140,'tower','🏢'); b(1,270,60,'king','🏰');
+        this.state='PLAY'; this.sel=-1; document.getElementById('menu-screen').classList.remove('active');
+        document.getElementById('battle-ui').style.display='block'; this.renderDeck();
+    },
+    renderDeck() {
+        const d = document.getElementById('deck-ui'); d.innerHTML = '';
+        playerDeck.forEach((id, i) => {
+            const c = ALL_CARDS.find(x => x.id === id);
+            d.innerHTML += `<div class="card-ui" onclick="game.selCard(${i})"><div style="text-align:center; font-size:25px; margin-top:10px;">${c.icon}</div><div style="font-size:10px; text-align:center; font-weight:900;">${c.cost}💧</div></div>`;
+        });
+    },
+    selCard(i) { this.sel=i; document.querySelectorAll('.card-ui').forEach((c,idx)=>c.classList.toggle('sel', i==idx)); },
+    inp(e) {
+        if(this.state!='PLAY'||this.sel==-1) return;
+        const r=this.canvas.getBoundingClientRect(), mx=(e.clientX-r.left)/this.sc, my=(e.clientY-r.top)/this.sc;
+        const card = ALL_CARDS.find(c => c.id === playerDeck[this.sel]);
+        const isBombardier = card.id === 8;
+        if (this.battle.energy >= card.cost) {
+            if (isBombardier) {
+                this.battle.energy -= card.cost; this.bomb(mx, my); this.resetSel();
+            } else if (my > 480) {
+                this.battle.energy -= card.cost;
+                let spawnX = mx < 270 ? 140 : 400;
+                for(let i=0;i<(card.count||1);i++) this.battle.entities.push(new Entity(0, spawnX+(i*15-7), my, {...card}, true));
+                this.resetSel();
+            }
+        }
+    },
+    resetSel() { this.sel=-1; document.querySelectorAll('.card-ui').forEach(c=>c.classList.remove('sel')); },
+    bomb(x,y) {
+        for(let i=0; i<8; i++) {
+            setTimeout(() => {
+                let rx=x+Math.random()*120-60, ry=y+Math.random()*120-60;
+                this.battle.visuals.push({x:rx, y:ry, life:1});
+                this.battle.entities.forEach(e => { if(e.team==1 && Math.hypot(e.x-rx, e.y-ry)<100) e.hp-=400; });
+            }, i*150);
+        }
+    },
+    loop(t) {
+        const dt = (t - (this.lt || t))/1000; this.lt = t;
+        if(this.state=='PLAY' && !this.battle.over) {
+            this.battle.energy = Math.min(10, this.battle.energy + dt*0.8);
+            this.battle.enemyEnergy += dt*0.55;
+            if(this.battle.enemyEnergy >= 5.5) {
+                const avail = ALL_CARDS.filter(c => unlockedIds.includes(c.id) && c.id !== 8);
+                const c = avail[Math.floor(Math.random()*avail.length)];
+                this.battle.enemyEnergy -= c.cost;
+                this.battle.entities.push(new Entity(1, Math.random()>0.5?140:400, 150, {...c}, true));
+            }
+            this.battle.entities.forEach(e => e.update(dt, this.battle));
+            this.battle.projectiles.forEach(p => {
+                const dx=p.target.x-p.x, dy=p.target.y-p.y, d=Math.hypot(dx,dy);
+                if(d<15){ p.target.hp-=p.dmg; p.active=false; } else { p.x+=(dx/d)*20; p.y+=(dy/d)*20; }
+            });
+            this.battle.entities = this.battle.entities.filter(e => e.hp>0);
+            this.battle.projectiles = this.battle.projectiles.filter(p => p.active !== false);
+            this.draw();
+            document.getElementById('energy-fill').style.width = (this.battle.energy*10)+'%';
+            document.getElementById('e-num').innerText = Math.floor(this.battle.energy);
+            if(!this.battle.entities.find(e=>e.team==1 && e.subtype=='king')) this.end(true);
+            else if(!this.battle.entities.find(e=>e.team==0 && e.subtype=='king')) this.end(false);
+        }
+        requestAnimationFrame(t => this.loop(t));
+    },
+    end(win) {
+        this.battle.over = true;
+        if (win) {
+            trophies += 3;
+            alert("ПОБЕДА! +3 🏆");
+        } else {
+            // Штраф -3 кубка, но не ниже нуля
+            trophies = Math.max(0, trophies - 3);
+            alert("ПОРАЖЕНИЕ! -3 🏆");
+        }
+        localStorage.setItem('trophies', trophies);
+        location.reload();
+    },
+    draw() {
+        const ctx=this.ctx;
+        ctx.fillStyle=this.activeArenaColor; ctx.fillRect(0,0,540,960);
+        ctx.fillStyle="rgba(0,0,0,0.1)"; ctx.fillRect(110,0,60,960); ctx.fillRect(370,0,60,960);
+        ctx.fillStyle="#2980b9"; ctx.fillRect(0,465,540,30);
+        ctx.fillStyle="#5d4037"; ctx.fillRect(95,455,90,50); ctx.fillRect(355,455,90,50);
+        this.battle.entities.forEach(e => {
+            ctx.fillStyle = e.team === 0 ? "#3498db" : "#e74c3c";
+            ctx.strokeStyle = "white"; ctx.lineWidth = 2;
+            if(e.subtype) { ctx.fillRect(e.x-40,e.y-40,80,80); ctx.strokeRect(e.x-40,e.y-40,80,80); }
+            else { ctx.beginPath(); ctx.arc(e.x,e.y,20,0,Math.PI*2); ctx.fill(); ctx.stroke(); }
+            ctx.fillStyle="white"; ctx.textAlign="center"; ctx.font="26px Arial"; ctx.fillText(e.icon, e.x, e.y+10);
+            ctx.fillStyle="black"; ctx.fillRect(e.x-30, e.y-55, 60, 8);
+            ctx.fillStyle=e.team==0?"#2ecc71":"#e74c3c"; ctx.fillRect(e.x-30, e.y-55, 60*(e.hp/e.maxHp), 8);
+        });
+        this.battle.visuals.forEach((v,i) => {
+            ctx.fillStyle=`rgba(255,100,0,${v.life})`; ctx.beginPath(); ctx.arc(v.x,v.y,80*v.life,0,Math.PI*2); ctx.fill();
+            v.life-=0.05; if(v.life<=0) this.battle.visuals.splice(i,1);
+        });
+    }
+};
+game.init();
+</script>
+</body>
+</html>
